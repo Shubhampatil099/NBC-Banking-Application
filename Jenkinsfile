@@ -2,8 +2,14 @@
 pipeline {
     agent any
 
+    // Maven configuration from Jenkins Global Tools
+    tools {
+        maven 'Maven-3.9'
+    }
+
     stages {
 
+        // Stage 1: Checkout source code from GitHub
         stage('Checkout') {
             steps {
                 echo 'Checking out NBC Banking source code'
@@ -11,11 +17,21 @@ pipeline {
             }
         }
 
+        // Stage 2: Verify Java and Maven
+        stage('Check Environment') {
+            steps {
+                echo 'Checking Java and Maven versions'
+                bat 'java -version'
+                bat 'mvn -version'
+            }
+        }
+
+        // Stage 3: Second developer reviews the code
         stage('Code Review Approval') {
             steps {
                 script {
                     def approval = input(
-                        message: 'Please review the NBC Banking code. Approve to continue with Maven build.',
+                        message: 'Please review NBC Banking code. Approve to continue with Maven build.',
                         ok: 'Approve and Continue',
                         submitter: 'reviewer',
                         submitterParameter: 'APPROVED_BY'
@@ -26,6 +42,7 @@ pipeline {
             }
         }
 
+        // Stage 4: Build all six microservices
         stage('Maven Build') {
             steps {
                 echo 'Code review approved. Starting Maven build.'
@@ -64,6 +81,10 @@ pipeline {
 
         failure {
             echo 'Pipeline failed. Check Console Output.'
+        }
+
+        always {
+            echo 'NBC Banking CI pipeline execution completed.'
         }
     }
 }
