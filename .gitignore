@@ -1,0 +1,8 @@
+.metadata/
+**/target/
+**/.settings/
+**/.classpath
+**/.project
+**/.idea/
+*.log
+.env
