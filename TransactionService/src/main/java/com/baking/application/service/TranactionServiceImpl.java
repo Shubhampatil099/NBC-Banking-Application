@@ -11,7 +11,6 @@ import lombok.AllArgsConstructor;
 
 
 @Service
-@AllArgsConstructor
 public class TranactionServiceImpl implements TransactionService {
 	
 	private TransactionRepository transactionRepository;
@@ -21,16 +20,7 @@ public class TranactionServiceImpl implements TransactionService {
 	@Override
 	public TransactionDto creaditAmount(TransactionDto transactionDto) {
 		//to check account id
-		
-		if(transactionDto.getAcccontId()==0) {
-			throw  
-		}
-		
-		
-		if(transactionDto.getAmount().signum()!=0 && transactionDto.getAmount().signum()<=0) {
-			
-		}
-		return null;
-	}
+		return transactionDto ;
+	}	
 
 }
