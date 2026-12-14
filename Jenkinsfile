@@ -47,23 +47,12 @@ pipeline {
             steps {
                 echo 'Code review approved. Starting Maven build.'
 
+
+
+                dir('Service-Registry') {
+                    bat 'mvn clean package'
+                }
                 dir('Config-Server') {
-                    bat 'mvn clean package'
-                }
-				
-				 dir('Service-Registry') {
-                    bat 'mvn clean package'
-                }
-
-                dir('CustomerCreationService') {
-                    bat 'mvn clean package'
-                }
-
-                dir('TransactionService') {
-                    bat 'mvn clean package'
-                }
-				
-				dir('AccountCreationService') {
                     bat 'mvn clean package'
                 }
 				
