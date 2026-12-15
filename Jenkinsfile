@@ -273,7 +273,8 @@ pipeline {
 
                             $content = Get-Content $inputFile -Raw
 
-                            $pattern = "(?m)^(\s*image:\s*)\S+"
+                            # Match the image entry without backslash escapes
+                            $pattern = '(?m)^( *image: *)[^ ]+'
 
                             $replacement = '$1' + $env:DOCKER_USER + '/' + $item.Image + ':' + $env:DOCKER_TAG
 
