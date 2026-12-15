@@ -7,6 +7,10 @@ pipeline {
         maven 'Maven-3.9'
     }
 
+    environment {
+        DOCKER_TAG = "${BUILD_NUMBER}"
+    }
+
     stages {
 
         // Stage 1: Checkout source code from GitHub
@@ -17,21 +21,23 @@ pipeline {
             }
         }
 
-        // Stage 2: Verify Java and Maven
+        // Stage 2: Verify Java, Maven and Docker
         stage('Check Environment') {
             steps {
-                echo 'Checking Java and Maven versions'
+                echo 'Checking Java, Maven and Docker versions'
                 bat 'java -version'
                 bat 'mvn -version'
+                bat 'docker --version'
+                bat 'docker info'
             }
         }
 
-        // Stage 3: Second developer reviews the code
+        // Stage 3: Code Review Approval
         stage('Code Review Approval') {
             steps {
                 script {
                     def approval = input(
-                        message: 'Please review NBC Banking code. Approve to continue with Maven build.',
+                        message: 'Please review NBC Banking code. Approve to continue with Maven and Docker build.',
                         ok: 'Approve and Continue',
                         submitter: 'reviewer',
                         submitterParameter: 'APPROVED_BY'
@@ -42,30 +48,50 @@ pipeline {
             }
         }
 
-        // Stage 4: Build all six microservices
+        // Stage 4: Build microservices using Maven
         stage('Maven Build') {
             steps {
-                echo 'Code review approved. Starting Maven build.'
-
-
+                echo 'Starting Maven build'
 
                 dir('Service-Registry') {
                     bat 'mvn clean package'
                 }
+
                 dir('Config-Server') {
                     bat 'mvn clean package'
                 }
-				
-				 dir('API-GateWay') {
+
+                dir('API-GateWay') {
                     bat 'mvn clean package'
                 }
+            }
+        }
+
+        // Stage 5: Build Docker images
+        stage('Docker Build') {
+            steps {
+                echo 'Starting Docker image creation'
+
+                dir('Service-Registry') {
+                    bat 'docker build -t nbc-service-registry:%DOCKER_TAG% .'
+                }
+
+                dir('Config-Server') {
+                    bat 'docker build -t nbc-config-server:%DOCKER_TAG% .'
+                }
+
+                dir('API-GateWay') {
+                    bat 'docker build -t nbc-api-gateway:%DOCKER_TAG% .'
+                }
+
+                echo 'All three Docker images created successfully'
             }
         }
     }
 
     post {
         success {
-            echo 'All six microservices built successfully!'
+            echo 'Maven build and Docker image creation completed successfully!'
         }
 
         failure {
