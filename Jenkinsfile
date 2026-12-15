@@ -53,12 +53,17 @@ pipeline {
             steps {
                 echo 'Starting Maven build'
 
+                dir('Service-Registry') {
+                    bat 'mvn clean package'
+                }
 
                 dir('Config-Server') {
                     bat 'mvn clean package'
                 }
 
-               
+                dir('API-GateWay') {
+                    bat 'mvn clean package'
+                }
 
                 echo 'All Maven builds completed successfully'
             }
@@ -69,12 +74,17 @@ pipeline {
             steps {
                 echo 'Starting Docker image creation'
 
+                dir('Service-Registry') {
+                    bat 'docker build -t nbc-service-registry:%DOCKER_TAG% .'
+                }
 
                 dir('Config-Server') {
                     bat 'docker build -t nbc-config-server:%DOCKER_TAG% .'
                 }
 
-               
+                dir('API-GateWay') {
+                    bat 'docker build -t nbc-api-gateway:%DOCKER_TAG% .'
+                }
 
                 echo 'All three Docker images created successfully'
             }
