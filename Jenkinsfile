@@ -64,6 +64,8 @@ pipeline {
                 dir('API-GateWay') {
                     bat 'mvn clean package'
                 }
+
+                echo 'All Maven builds completed successfully'
             }
         }
 
@@ -89,8 +91,6 @@ pipeline {
         }
 
         // Stage 6: Push Docker images to Docker Hub
-       
-        // Stage 6: Push Docker images to Docker Hub
         stage('Docker Push') {
             steps {
                 withCredentials([
@@ -104,21 +104,28 @@ pipeline {
                         try {
                             echo 'Logging in to Docker Hub'
 
+                            // Write token without adding a newline
                             powershell '''
                                 $ErrorActionPreference = "Stop"
-                                $env:DOCKER_TOKEN | docker login -u $env:DOCKER_USER --password-stdin
-
-                                if ($LASTEXITCODE -ne 0) {
-                                    throw "Docker Hub login failed"
-                                }
+                                [System.IO.File]::WriteAllText(
+                                    "$env:WORKSPACE\\docker-token.tmp",
+                                    $env:DOCKER_TOKEN
+                                )
                             '''
+
+                            // Login using the temporary token file
+                            bat '''
+                                @echo off
+                                docker login -u "%DOCKER_USER%" --password-stdin < "%WORKSPACE%\\docker-token.tmp"
+                                if errorlevel 1 exit /b 1
+                            '''
+
+                            echo 'Docker Hub login successful'
 
                             echo 'Tagging Docker images'
 
                             bat 'docker tag nbc-service-registry:%DOCKER_TAG% %DOCKER_USER%/nbc-service-registry:%DOCKER_TAG%'
-
                             bat 'docker tag nbc-config-server:%DOCKER_TAG% %DOCKER_USER%/nbc-config-server:%DOCKER_TAG%'
-
                             bat 'docker tag nbc-api-gateway:%DOCKER_TAG% %DOCKER_USER%/nbc-api-gateway:%DOCKER_TAG%'
 
                             echo 'Pushing Service Registry image'
@@ -133,13 +140,18 @@ pipeline {
                             echo 'All Docker images pushed successfully'
 
                         } finally {
-                            bat 'docker logout'
+                            echo 'Cleaning up Docker credentials'
+
+                            bat '''
+                                @echo off
+                                if exist "%WORKSPACE%\\docker-token.tmp" del /f /q "%WORKSPACE%\\docker-token.tmp"
+                                docker logout
+                            '''
                         }
                     }
                 }
             }
         }
-
     }
 
     post {
