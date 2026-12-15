@@ -102,49 +102,79 @@ pipeline {
                 ]) {
                     script {
                         try {
-                            echo 'Logging in to Docker Hub'
+                            echo 'Preparing Docker Hub authentication'
 
-                            // Write token without adding a newline
+                            // Create a temporary UTF-8 token file
                             powershell '''
                                 $ErrorActionPreference = "Stop"
+
+                                $token = $env:DOCKER_TOKEN.Trim()
+
+                                if ([string]::IsNullOrWhiteSpace($token)) {
+                                    throw "Docker Hub token is empty"
+                                }
+
+                                $tokenFile = Join-Path $env:WORKSPACE "docker-token.tmp"
+
+                                $utf8 = New-Object System.Text.UTF8Encoding($false)
+
                                 [System.IO.File]::WriteAllText(
-                                    "$env:WORKSPACE\\docker-token.tmp",
-                                    $env:DOCKER_TOKEN
+                                    $tokenFile,
+                                    $token,
+                                    $utf8
                                 )
                             '''
 
-                            // Login using the temporary token file
+                            // Login to Docker Hub
+                            echo 'Logging in to Docker Hub'
+
                             bat '''
                                 @echo off
                                 docker login -u "%DOCKER_USER%" --password-stdin < "%WORKSPACE%\\docker-token.tmp"
+
                                 if errorlevel 1 exit /b 1
                             '''
 
                             echo 'Docker Hub login successful'
 
+                            // Tag Docker images
                             echo 'Tagging Docker images'
 
                             bat 'docker tag nbc-service-registry:%DOCKER_TAG% %DOCKER_USER%/nbc-service-registry:%DOCKER_TAG%'
+
                             bat 'docker tag nbc-config-server:%DOCKER_TAG% %DOCKER_USER%/nbc-config-server:%DOCKER_TAG%'
+
                             bat 'docker tag nbc-api-gateway:%DOCKER_TAG% %DOCKER_USER%/nbc-api-gateway:%DOCKER_TAG%'
 
+                            // Push Service Registry
                             echo 'Pushing Service Registry image'
+
                             bat 'docker push %DOCKER_USER%/nbc-service-registry:%DOCKER_TAG%'
 
+                            // Push Config Server
                             echo 'Pushing Config Server image'
+
                             bat 'docker push %DOCKER_USER%/nbc-config-server:%DOCKER_TAG%'
 
+                            // Push API Gateway
                             echo 'Pushing API Gateway image'
+
                             bat 'docker push %DOCKER_USER%/nbc-api-gateway:%DOCKER_TAG%'
 
                             echo 'All Docker images pushed successfully'
 
                         } finally {
+
+                            // Remove temporary token file and logout
                             echo 'Cleaning up Docker credentials'
 
                             bat '''
                                 @echo off
-                                if exist "%WORKSPACE%\\docker-token.tmp" del /f /q "%WORKSPACE%\\docker-token.tmp"
+
+                                if exist "%WORKSPACE%\\docker-token.tmp" (
+                                    del /f /q "%WORKSPACE%\\docker-token.tmp"
+                                )
+
                                 docker logout
                             '''
                         }
