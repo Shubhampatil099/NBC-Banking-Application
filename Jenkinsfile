@@ -87,11 +87,57 @@ pipeline {
                 echo 'All three Docker images created successfully'
             }
         }
+
+        // Stage 6: Push Docker images to Docker Hub
+        stage('Docker Push') {
+            steps {
+                withCredentials([
+                    usernamePassword(
+                        credentialsId: 'dockerhub-credentials',
+                        usernameVariable: 'DOCKER_USER',
+                        passwordVariable: 'DOCKER_TOKEN'
+                    )
+                ]) {
+                    script {
+                        try {
+                            echo 'Logging in to Docker Hub'
+
+                            bat 'echo %DOCKER_TOKEN%| docker login -u %DOCKER_USER% --password-stdin'
+
+                            echo 'Tagging Docker images'
+
+                            bat 'docker tag nbc-service-registry:%DOCKER_TAG% %DOCKER_USER%/nbc-service-registry:%DOCKER_TAG%'
+
+                            bat 'docker tag nbc-config-server:%DOCKER_TAG% %DOCKER_USER%/nbc-config-server:%DOCKER_TAG%'
+
+                            bat 'docker tag nbc-api-gateway:%DOCKER_TAG% %DOCKER_USER%/nbc-api-gateway:%DOCKER_TAG%'
+
+                            echo 'Pushing Service Registry image'
+
+                            bat 'docker push %DOCKER_USER%/nbc-service-registry:%DOCKER_TAG%'
+
+                            echo 'Pushing Config Server image'
+
+                            bat 'docker push %DOCKER_USER%/nbc-config-server:%DOCKER_TAG%'
+
+                            echo 'Pushing API Gateway image'
+
+                            bat 'docker push %DOCKER_USER%/nbc-api-gateway:%DOCKER_TAG%'
+
+                            echo 'All Docker images pushed successfully'
+
+                        } finally {
+                            bat 'docker logout'
+                        }
+                    }
+                }
+            }
+        }
     }
 
     post {
         success {
-            echo 'Maven build and Docker image creation completed successfully!'
+            echo 'NBC Banking Maven build, Docker build and Docker Hub push completed successfully!'
         }
 
         failure {
@@ -99,7 +145,7 @@ pipeline {
         }
 
         always {
-            echo 'NBC Banking CI pipeline execution completed.'
+            echo 'NBC Banking CI/CD pipeline execution completed.'
         }
     }
 }
