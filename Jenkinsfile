@@ -89,6 +89,8 @@ pipeline {
         }
 
         // Stage 6: Push Docker images to Docker Hub
+       
+        // Stage 6: Push Docker images to Docker Hub
         stage('Docker Push') {
             steps {
                 withCredentials([
@@ -102,7 +104,14 @@ pipeline {
                         try {
                             echo 'Logging in to Docker Hub'
 
-                            bat 'echo %DOCKER_TOKEN%| docker login -u %DOCKER_USER% --password-stdin'
+                            powershell '''
+                                $ErrorActionPreference = "Stop"
+                                $env:DOCKER_TOKEN | docker login -u $env:DOCKER_USER --password-stdin
+
+                                if ($LASTEXITCODE -ne 0) {
+                                    throw "Docker Hub login failed"
+                                }
+                            '''
 
                             echo 'Tagging Docker images'
 
@@ -113,15 +122,12 @@ pipeline {
                             bat 'docker tag nbc-api-gateway:%DOCKER_TAG% %DOCKER_USER%/nbc-api-gateway:%DOCKER_TAG%'
 
                             echo 'Pushing Service Registry image'
-
                             bat 'docker push %DOCKER_USER%/nbc-service-registry:%DOCKER_TAG%'
 
                             echo 'Pushing Config Server image'
-
                             bat 'docker push %DOCKER_USER%/nbc-config-server:%DOCKER_TAG%'
 
                             echo 'Pushing API Gateway image'
-
                             bat 'docker push %DOCKER_USER%/nbc-api-gateway:%DOCKER_TAG%'
 
                             echo 'All Docker images pushed successfully'
@@ -133,6 +139,7 @@ pipeline {
                 }
             }
         }
+
     }
 
     post {
