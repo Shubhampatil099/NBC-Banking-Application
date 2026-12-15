@@ -31,6 +31,8 @@ pipeline {
                 bat 'docker --version'
                 bat 'docker info'
                 bat 'kubectl version --client'
+                bat 'kubectl config current-context'
+                bat 'kubectl get nodes'
             }
         }
 
@@ -50,10 +52,10 @@ pipeline {
             }
         }
 
-        // Stage 4: Maven Build - Three Services
+        // Stage 4: Maven Build - Six Services
         stage('Maven Build') {
             steps {
-                echo 'Building three microservices'
+                echo 'Building all six microservices'
 
                 dir('Service-Registry') {
                     bat 'mvn clean package'
@@ -67,14 +69,26 @@ pipeline {
                     bat 'mvn clean package'
                 }
 
-                echo 'Three Maven builds completed'
+                dir('AccountCreationService') {
+                    bat 'mvn clean package'
+                }
+
+                dir('CustomerCreationService') {
+                    bat 'mvn clean package'
+                }
+
+                dir('TransactionService') {
+                    bat 'mvn clean package'
+                }
+
+                echo 'All six Maven builds completed'
             }
         }
 
-        // Stage 5: Docker Build - Three Images
+        // Stage 5: Docker Build - Six Images
         stage('Docker Build') {
             steps {
-                echo 'Building three Docker images'
+                echo 'Building all six Docker images'
 
                 dir('Service-Registry') {
                     bat 'docker build -t nbc-service-registry:%DOCKER_TAG% .'
@@ -88,7 +102,19 @@ pipeline {
                     bat 'docker build -t nbc-api-gateway:%DOCKER_TAG% .'
                 }
 
-                echo 'Three Docker images created successfully'
+                dir('AccountCreationService') {
+                    bat 'docker build -t nbc-account-creation:%DOCKER_TAG% .'
+                }
+
+                dir('CustomerCreationService') {
+                    bat 'docker build -t nbc-customer-creation:%DOCKER_TAG% .'
+                }
+
+                dir('TransactionService') {
+                    bat 'docker build -t nbc-transaction-service:%DOCKER_TAG% .'
+                }
+
+                echo 'All six Docker images created successfully'
             }
         }
 
@@ -133,11 +159,14 @@ pipeline {
                                 if errorlevel 1 exit /b 1
                             '''
 
-                            echo 'Tagging Docker images'
+                            echo 'Tagging all six Docker images'
 
                             bat 'docker tag nbc-service-registry:%DOCKER_TAG% %DOCKER_USER%/nbc-service-registry:%DOCKER_TAG%'
                             bat 'docker tag nbc-config-server:%DOCKER_TAG% %DOCKER_USER%/nbc-config-server:%DOCKER_TAG%'
                             bat 'docker tag nbc-api-gateway:%DOCKER_TAG% %DOCKER_USER%/nbc-api-gateway:%DOCKER_TAG%'
+                            bat 'docker tag nbc-account-creation:%DOCKER_TAG% %DOCKER_USER%/nbc-account-creation:%DOCKER_TAG%'
+                            bat 'docker tag nbc-customer-creation:%DOCKER_TAG% %DOCKER_USER%/nbc-customer-creation:%DOCKER_TAG%'
+                            bat 'docker tag nbc-transaction-service:%DOCKER_TAG% %DOCKER_USER%/nbc-transaction-service:%DOCKER_TAG%'
 
                             echo 'Pushing Service Registry'
                             bat 'docker push %DOCKER_USER%/nbc-service-registry:%DOCKER_TAG%'
@@ -148,7 +177,16 @@ pipeline {
                             echo 'Pushing API Gateway'
                             bat 'docker push %DOCKER_USER%/nbc-api-gateway:%DOCKER_TAG%'
 
-                            echo 'Three Docker images pushed successfully'
+                            echo 'Pushing Account Creation Service'
+                            bat 'docker push %DOCKER_USER%/nbc-account-creation:%DOCKER_TAG%'
+
+                            echo 'Pushing Customer Creation Service'
+                            bat 'docker push %DOCKER_USER%/nbc-customer-creation:%DOCKER_TAG%'
+
+                            echo 'Pushing Transaction Service'
+                            bat 'docker push %DOCKER_USER%/nbc-transaction-service:%DOCKER_TAG%'
+
+                            echo 'All six Docker images pushed successfully'
 
                         } finally {
                             echo 'Cleaning Docker credentials'
@@ -171,7 +209,7 @@ pipeline {
             steps {
                 script {
                     input(
-                        message: "Docker images are pushed. Approve Kubernetes deployment of Service Registry, Config Server and API Gateway for build ${env.BUILD_NUMBER}?",
+                        message: "Docker images are pushed. Approve Kubernetes deployment of all six NBC Banking microservices for build ${env.BUILD_NUMBER}?",
                         ok: 'Approve and Deploy',
                         submitter: 'reviewer'
                     )
@@ -179,8 +217,8 @@ pipeline {
             }
         }
 
-        // Stage 8: Automatic Kubernetes Deployment
-        stage('Deploy to Kubernetes') {
+        // Stage 8: Prepare Kubernetes Manifests
+        stage('Prepare Kubernetes Manifests') {
             steps {
                 withCredentials([
                     usernamePassword(
@@ -189,84 +227,122 @@ pipeline {
                         passwordVariable: 'DOCKER_TOKEN'
                     )
                 ]) {
-                    script {
-                        echo 'Checking Kubernetes connection'
+                    powershell '''
+                        $ErrorActionPreference = "Stop"
 
-                        bat 'kubectl get nodes'
+                        $source = Join-Path $env:WORKSPACE "kubernetes"
+                        $target = Join-Path $env:WORKSPACE "kubernetes-rendered"
 
-                        echo 'Preparing manifests with current build tag'
+                        New-Item -ItemType Directory -Force -Path $target | Out-Null
 
-                        powershell '''
-                            $ErrorActionPreference = "Stop"
+                        $items = @(
+                            @{
+                                File = "service-registry.yml"
+                                Image = "nbc-service-registry"
+                            },
+                            @{
+                                File = "config-server.yml"
+                                Image = "nbc-config-server"
+                            },
+                            @{
+                                File = "api-gateway.yml"
+                                Image = "nbc-api-gateway"
+                            },
+                            @{
+                                File = "account-creation.yml"
+                                Image = "nbc-account-creation"
+                            },
+                            @{
+                                File = "customer-creation.yml"
+                                Image = "nbc-customer-creation"
+                            },
+                            @{
+                                File = "transaction-service.yml"
+                                Image = "nbc-transaction-service"
+                            }
+                        )
 
-                            $source = Join-Path $env:WORKSPACE "kubernetes"
-                            $target = Join-Path $env:WORKSPACE "kubernetes-rendered"
+                        foreach ($item in $items) {
 
-                            New-Item -ItemType Directory -Force -Path $target | Out-Null
+                            $inputFile = Join-Path $source $item.File
+                            $outputFile = Join-Path $target $item.File
 
-                            $items = @(
-                                @{
-                                    File = "service-registry.yml"
-                                    Image = "nbc-service-registry"
-                                },
-                                @{
-                                    File = "config-server.yml"
-                                    Image = "nbc-config-server"
-                                },
-                                @{
-                                    File = "api-gateway.yml"
-                                    Image = "nbc-api-gateway"
-                                }
-                            )
-
-                            foreach ($item in $items) {
-                                $inputFile = Join-Path $source $item.File
-                                $outputFile = Join-Path $target $item.File
-
-                                if (!(Test-Path $inputFile)) {
-                                    throw "Manifest not found: $inputFile"
-                                }
-
-                                $content = Get-Content $inputFile -Raw
-                                $image = $item.Image
-
-                                $pattern = "(?m)(image:\\s*)[^\\s]*" + [regex]::Escape($image) + ":[^\\s]+"
-
-                                $replacement = '$1' + $env:DOCKER_USER + '/' + $image + ':' + $env:DOCKER_TAG
-
-                                $updated = [regex]::Replace($content, $pattern, $replacement)
-
-                                if ($updated -eq $content) {
-                                    throw "Image reference not found for $image in $($item.File)"
-                                }
-
-                                Set-Content -Path $outputFile -Value $updated -Encoding UTF8
+                            if (!(Test-Path $inputFile)) {
+                                throw "Manifest not found: $inputFile"
                             }
 
-                            Write-Host "Prepared Kubernetes manifests for build $env:DOCKER_TAG"
-                        '''
+                            $content = Get-Content $inputFile -Raw
 
-                        echo 'Deploying Service Registry'
+                            $pattern = "(?m)^(\s*image:\s*)\S+"
 
-                        bat 'kubectl apply -f kubernetes-rendered/service-registry.yml'
-                        bat 'kubectl rollout status deployment/service-registry --timeout=180s'
+                            $replacement = '$1' + $env:DOCKER_USER + '/' + $item.Image + ':' + $env:DOCKER_TAG
 
-                        echo 'Deploying Config Server'
+                            $matches = [regex]::Matches($content, $pattern)
 
-                        bat 'kubectl apply -f kubernetes-rendered/config-server.yml'
-                        bat 'kubectl rollout status deployment/config-server --timeout=180s'
+                            if ($matches.Count -ne 1) {
+                                throw "Expected exactly one image entry in $($item.File), found $($matches.Count)"
+                            }
 
-                        echo 'Deploying API Gateway'
+                            $updated = [regex]::Replace(
+                                $content,
+                                $pattern,
+                                $replacement
+                            )
 
-                        bat 'kubectl apply -f kubernetes-rendered/api-gateway.yml'
-                        bat 'kubectl rollout status deployment/api-gateway --timeout=180s'
+                            Set-Content -Path $outputFile -Value $updated -Encoding UTF8
 
-                        echo 'Checking Kubernetes resources'
+                            Write-Host "Prepared $($item.File)"
+                        }
 
-                        bat 'kubectl get deployments'
-                        bat 'kubectl get pods'
-                        bat 'kubectl get services'
-                    }
+                        Write-Host "All six Kubernetes manifests prepared for build $env:DOCKER_TAG"
+                    '''
+                }
+            }
+        }
+
+        // Stage 9: Automatic Kubernetes Deployment
+        stage('Deploy to Kubernetes') {
+            steps {
+                script {
+
+                    echo 'Checking Kubernetes connection'
+                    bat 'kubectl get nodes'
+
+                    echo 'Deploying Service Registry'
+
+                    bat 'kubectl apply -f kubernetes-rendered/service-registry.yml'
+                    bat 'kubectl rollout status deployment/service-registry --timeout=180s'
+
+                    echo 'Deploying Config Server'
+
+                    bat 'kubectl apply -f kubernetes-rendered/config-server.yml'
+                    bat 'kubectl rollout status deployment/config-server --timeout=180s'
+
+                    echo 'Deploying Account Creation Service'
+
+                    bat 'kubectl apply -f kubernetes-rendered/account-creation.yml'
+                    bat 'kubectl rollout status deployment/account-creation --timeout=180s'
+
+                    echo 'Deploying Customer Creation Service'
+
+                    bat 'kubectl apply -f kubernetes-rendered/customer-creation.yml'
+                    bat 'kubectl rollout status deployment/customer-creation --timeout=180s'
+
+                    echo 'Deploying Transaction Service'
+
+                    bat 'kubectl apply -f kubernetes-rendered/transaction-service.yml'
+                    bat 'kubectl rollout status deployment/transaction-service --timeout=180s'
+
+                    echo 'Deploying API Gateway'
+
+                    bat 'kubectl apply -f kubernetes-rendered/api-gateway.yml'
+                    bat 'kubectl rollout status deployment/api-gateway --timeout=180s'
+
+                    echo 'Checking all six Kubernetes deployments'
+
+                    bat 'kubectl get deployments'
+                    bat 'kubectl get pods'
+                    bat 'kubectl get services'
                 }
             }
         }
@@ -274,7 +350,7 @@ pipeline {
 
     post {
         success {
-            echo 'NBC Banking three-microservice CI/CD deployment completed successfully!'
+            echo 'NBC Banking six-microservice CI/CD deployment completed successfully!'
         }
 
         failure {
