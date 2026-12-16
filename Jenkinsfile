@@ -271,28 +271,48 @@ pipeline {
                                 throw "Manifest not found: $inputFile"
                             }
 
-                            $content = Get-Content $inputFile -Raw
+                            # Read the manifest as individual lines. This prevents
+                            # image replacement from consuming or changing adjacent YAML lines.
+                            $lines = [System.IO.File]::ReadAllLines($inputFile)
 
-                            # Match the image entry without backslash escapes
-                            $pattern = '(?m)^([ \t]*image:[ \t]*)[^\r\n]*$'
+                            $imageIndexes = @()
 
-                            $replacement = '$1' + $env:DOCKER_USER + '/' + $item.Image + ':' + $env:DOCKER_TAG
-
-                            $matches = [regex]::Matches($content, $pattern)
-
-                            if ($matches.Count -ne 1) {
-                                throw "Expected exactly one image entry in $($item.File), found $($matches.Count)"
+                            for ($lineNumber = 0; $lineNumber -lt $lines.Length; $lineNumber++) {
+                                if ($lines[$lineNumber] -match '^[ \t]*image[ \t]*:') {
+                                    $imageIndexes += $lineNumber
+                                }
                             }
 
-                            $updated = [regex]::Replace(
-                                $content,
-                                $pattern,
-                                $replacement
-                            )
+                            if ($imageIndexes.Count -ne 1) {
+                                Write-Host "Source manifest: $inputFile"
+                                Write-Host "Image entries found: $($imageIndexes.Count)"
+                                Write-Host "----- Source manifest content -----"
+                                $lines | ForEach-Object { Write-Host $_ }
+                                Write-Host "-----------------------------------"
 
-                            Set-Content -Path $outputFile -Value $updated -Encoding UTF8
+                                throw "Expected exactly one image entry in $($item.File), found $($imageIndexes.Count)"
+                            }
 
-                            Write-Host "Prepared $($item.File)"
+                            if ([string]::IsNullOrWhiteSpace($env:DOCKER_USER)) {
+                                throw "DOCKER_USER is empty. Check Jenkins Docker Hub credentials."
+                            }
+
+                            if ([string]::IsNullOrWhiteSpace($env:DOCKER_TAG)) {
+                                throw "DOCKER_TAG is empty. Check Jenkins BUILD_NUMBER."
+                            }
+
+                            $imageLineIndex = $imageIndexes[0]
+                            $indentMatch = [regex]::Match($lines[$imageLineIndex], '^[ \t]*')
+                            $imageIndent = $indentMatch.Value
+                            $newImage = "$($env:DOCKER_USER)/$($item.Image):$($env:DOCKER_TAG)"
+
+                            # Replace only the image line; preserve all other YAML lines.
+                            $lines[$imageLineIndex] = $imageIndent + "image: " + $newImage
+
+                            $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+                            [System.IO.File]::WriteAllLines($outputFile, $lines, $utf8NoBom)
+
+                            Write-Host "Prepared $($item.File) with image $newImage"
                         }
 
                         Write-Host "All six Kubernetes manifests prepared for build $env:DOCKER_TAG"
