@@ -1,8 +1,6 @@
 
 apiVersion: apps/v1
-
 kind: Deployment
-
 metadata:
   name: customer-creation
 
@@ -23,18 +21,28 @@ spec:
         - name: customer-creation
 
           image: dockershubhampatil/nbc-customer-creation:30
-
           imagePullPolicy: Always
 
           ports:
-            - containerPort: 8083
+            - containerPort: 8080
+
+          # Oracle Database Credentials from Kubernetes Secret
+          env:
+            - name: DB_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: oracle-db-secret
+                  key: DB_USERNAME
+
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: oracle-db-secret
+                  key: DB_PASSWORD
 
 ---
-
 apiVersion: v1
-
 kind: Service
-
 metadata:
   name: customer-creation
 
@@ -46,9 +54,6 @@ spec:
 
   ports:
     - port: 8083
-
-      targetPort: 8083
-
+      targetPort: 8080
       nodePort: 30803
-
       protocol: TCP
