@@ -1,0 +1,54 @@
+
+apiVersion: apps/v1
+
+kind: Deployment
+
+metadata:
+  name: transaction-service
+
+spec:
+  replicas: 1
+
+  selector:
+    matchLabels:
+      app: transaction-service
+
+  template:
+    metadata:
+      labels:
+        app: transaction-service
+
+    spec:
+      containers:
+        - name: transaction-service
+
+          image: dockershubhampatil/nbc-transaction-service:30
+
+          imagePullPolicy: Always
+
+          ports:
+            - containerPort: 8084
+
+---
+
+apiVersion: v1
+
+kind: Service
+
+metadata:
+  name: transaction-service
+
+spec:
+  type: NodePort
+
+  selector:
+    app: transaction-service
+
+  ports:
+    - port: 8084
+
+      targetPort: 8084
+
+      nodePort: 30804
+
+      protocol: TCP
