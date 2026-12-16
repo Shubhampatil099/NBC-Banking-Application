@@ -3,31 +3,30 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: customer-creation
-
 spec:
   replicas: 1
-
   selector:
     matchLabels:
       app: customer-creation
-
   template:
     metadata:
       labels:
         app: customer-creation
-
     spec:
       containers:
         - name: customer-creation
-
-          image: dockershubhampatil/nbc-customer-creation:30
-          imagePullPolicy: Always
+          image: dockershubhampatil/nbc-customer-creation:45
+          imagePullPolicy: IfNotPresent
 
           ports:
             - containerPort: 8080
 
-          # Oracle Database Credentials from Kubernetes Secret
           env:
+            # Config Server URL
+            - name: SPRING_CONFIG_IMPORT
+              value: "optional:configserver:http://config-server:8888"
+
+            # Oracle Database Credentials
             - name: DB_USERNAME
               valueFrom:
                 secretKeyRef:
@@ -45,13 +44,10 @@ apiVersion: v1
 kind: Service
 metadata:
   name: customer-creation
-
 spec:
   type: NodePort
-
   selector:
     app: customer-creation
-
   ports:
     - port: 8083
       targetPort: 8080
