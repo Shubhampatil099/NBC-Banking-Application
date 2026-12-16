@@ -101,9 +101,28 @@ pipeline {
                         }
                     }
 
-                    flags.each { key, value -> env[key] = value.toString() }
-                    env.ANY_BUILD = services.keySet().any { flags["BUILD_${it}"] } ? 'true' : 'false'
-                    env.ANY_DEPLOY = services.keySet().any { flags["DEPLOY_${it}"] } ? 'true' : 'false'
+                    // Assign environment variables explicitly. Dynamic env[key] assignment
+                    // can be rejected by the Jenkins Groovy sandbox.
+                    env.BUILD_SERVICE_REGISTRY = flags.BUILD_SERVICE_REGISTRY.toString()
+                    env.DEPLOY_SERVICE_REGISTRY = flags.DEPLOY_SERVICE_REGISTRY.toString()
+
+                    env.BUILD_CONFIG_SERVER = flags.BUILD_CONFIG_SERVER.toString()
+                    env.DEPLOY_CONFIG_SERVER = flags.DEPLOY_CONFIG_SERVER.toString()
+
+                    env.BUILD_API_GATEWAY = flags.BUILD_API_GATEWAY.toString()
+                    env.DEPLOY_API_GATEWAY = flags.DEPLOY_API_GATEWAY.toString()
+
+                    env.BUILD_ACCOUNT_CREATION = flags.BUILD_ACCOUNT_CREATION.toString()
+                    env.DEPLOY_ACCOUNT_CREATION = flags.DEPLOY_ACCOUNT_CREATION.toString()
+
+                    env.BUILD_CUSTOMER_CREATION = flags.BUILD_CUSTOMER_CREATION.toString()
+                    env.DEPLOY_CUSTOMER_CREATION = flags.DEPLOY_CUSTOMER_CREATION.toString()
+
+                    env.BUILD_TRANSACTION_SERVICE = flags.BUILD_TRANSACTION_SERVICE.toString()
+                    env.DEPLOY_TRANSACTION_SERVICE = flags.DEPLOY_TRANSACTION_SERVICE.toString()
+
+                    env.ANY_BUILD = services.keySet().any { key -> flags["BUILD_${key}"] } ? 'true' : 'false'
+                    env.ANY_DEPLOY = services.keySet().any { key -> flags["DEPLOY_${key}"] } ? 'true' : 'false'
 
                     echo "Build flags: ${flags.findAll { k, v -> k.startsWith('BUILD_') && v }}"
                     echo "Deploy flags: ${flags.findAll { k, v -> k.startsWith('DEPLOY_') && v }}"
