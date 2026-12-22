@@ -1,6 +1,6 @@
 
 
-```groovy
+groovy
 pipeline {
     agent any
 
